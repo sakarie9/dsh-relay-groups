@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="334" viewBox="0 0 880 334" role="img" aria-labelledby="title desc">
+  <title id="title">在模型菜单中切换中转站分组</title>
+  <desc id="desc">左侧打开中转站分组，右侧从已勾选的晨曦 ×0.5 切到远帆 ×1.2。倍率为虚构示例。</desc>
+  <rect width="880" height="334" rx="20" fill="#f1f5fb"/>
+  <g font-family="system-ui, PingFang SC, Microsoft YaHei, sans-serif" fill="#182d48" font-size="19">
+    <path d="M416 181h46m-10-10 10 10-10 10" stroke="#3566cc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <g transform="translate(24 0)">
+      <circle cx="19" cy="36" r="15" fill="#2856b2"/>
+      <text x="19" y="42" text-anchor="middle" font-size="17" fill="white">1</text>
+      <text x="46" y="43" font-weight="600" font-size="21">打开模型菜单</text>
+      <rect x="0" y="68" width="372" height="208" rx="16" fill="white" stroke="#d7e0ee"/>
+      <text x="24" y="107" fill="#1e3149">模型</text>
+      <text x="315" y="107" text-anchor="end" fill="#526881">星图</text><path d="M335 94l6 6-6 6" fill="none" stroke="#72859c" stroke-width="2"/>
+      <text x="24" y="155" fill="#1e3149">推理等级</text>
+      <text x="315" y="155" text-anchor="end" fill="#526881">High</text><path d="M335 142l6 6-6 6" fill="none" stroke="#72859c" stroke-width="2"/>
+      <rect x="10" y="174" width="352" height="44" rx="10" fill="#e7efff"/>
+      <text x="24" y="203" fill="#2154b3">中转站分组</text>
+      <text x="315" y="203" text-anchor="end" fill="#526881">晨曦 ×0.5</text><path d="M335 190l6 6-6 6" fill="none" stroke="#72859c" stroke-width="2"/>
+      <text x="24" y="251" fill="#1e3149">智能体团队协作</text>
+      <text x="315" y="251" text-anchor="end" fill="#526881">关闭</text><path d="M335 238l6 6-6 6" fill="none" stroke="#72859c" stroke-width="2"/>
+    </g>
+    <g transform="translate(484 0)">
+      <circle cx="19" cy="36" r="15" fill="#2856b2"/>
+      <text x="19" y="42" text-anchor="middle" font-size="17" fill="white">2</text>
+      <text x="46" y="43" font-weight="600" font-size="21">选择要使用的分组</text>
+      <rect x="0" y="68" width="372" height="208" rx="16" fill="white" stroke="#d7e0ee"/>
+      <text x="24" y="107" fill="#1e3149">晨曦 ×0.5</text>
+      <path d="M321 99l6 6 13-14" stroke="#158168" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <rect x="10" y="126" width="352" height="44" rx="10" fill="#e7efff"/>
+      <text x="24" y="155" fill="#2154b3">远帆 ×1.2</text>
+      <text x="344" y="155" text-anchor="end" font-size="16" fill="#2154b3">点击切换</text>
+      <text x="24" y="203" fill="#1e3149">管理分组</text>
+      <text x="24" y="251" fill="#1e3149">＋ 导入分组</text>
+    </g>
+    <text x="440" y="312" text-anchor="middle" font-size="17" fill="#435a78">两组都支持「星图」：下一条消息使用「远帆」的 Key，推理等级仍为 High。</text>
+  </g>
+</svg>

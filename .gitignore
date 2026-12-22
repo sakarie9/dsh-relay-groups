@@ -1,0 +1,14 @@
+node_modules/
+coverage/
+dist/
+*.tgz
+*.tar.gz
+*.log
+.env*
+*.pem
+*.key
+credentials*
+*.local.*
+.DS_Store
+.idea/
+.vscode/

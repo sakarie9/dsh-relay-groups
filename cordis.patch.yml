@@ -1,0 +1,4 @@
+- insert:
+    - id: relay-groups
+      name: '@local/relay-groups'
+      config: {}

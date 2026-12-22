@@ -1,0 +1,46 @@
+{
+  "name": "@local/relay-groups",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "dsh": "0.3.0-rc.4"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "core.js",
+    "effort.js",
+    "client.js",
+    "locale/*.json",
+    "icon.svg",
+    "cordis.patch.yml",
+    "docs/switch.svg",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-ui-settings-shell"
+      ]
+    }
+  },
+  "description": "Per-session relay groups and model reasoning preferences for DeepSeek Harness Web",
+  "scripts": {
+    "check": "node --check index.js && node --check core.js && node --check effort.js && node --check client.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "SEE LICENSE IN LICENSE"
+}

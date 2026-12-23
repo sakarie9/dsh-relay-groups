@@ -16,6 +16,7 @@ export default class RelayGroups extends TypertRemoteService {
     super(ctx,'relayGroups')
     for (const fn of init) fn.call(this)
     this.relay = createRelay(ctx)
+    ctx.on('session/created',this.relay.created)
     rememberEffort(ctx)
     ctx.on('llm/stream',this.relay.stream)
     ctx.on('llm-pi-ai/request-headers',this.relay.headers)

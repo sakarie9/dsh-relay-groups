@@ -16,7 +16,9 @@ window.__ModuleLoader__.load({
       models: ['组内可用模型', 'Available models'], sync: ['同步模型', 'Sync models'], save: ['保存', 'Save'],
       del: ['删除', 'Delete'], remove: ['仅删除本地分组，不撤销站点 Key。使用该组的会话将无法继续使用它。', 'Remove this local group? The relay key is not revoked. Sessions using the group will lose access to it.'],
       star: ['设为默认', 'Make default'], unstar: ['取消默认', 'Clear default'],
-      hint: ['默认组仅置顶，仍需手动切换。倍率仅供参考，授权与计费由中转站根据 Key 决定。', 'The default is pinned, never selected automatically. Rates are labels only. The relay key determines access and billing.'],
+      hint: ['新对话自动使用默认组，仅对绑定提供商生效，不切换模型。已有对话不变。倍率仅供参考，实际计费由中转站决定。', 'New chats use the default group only on the bound provider. Models and existing chats stay unchanged. Rates are estimates.'],
+      inactive: ['未启用', 'Inactive'],
+      unreadable: ['分组读取失败', 'Group lookup failed'],
       name: ['分组名称', 'Group name'], rate: ['倍率（可选）', 'Rate (optional)'], note: ['备注（可选）', 'Note (optional)'],
       key: ['专属 API Key', 'Group API key'], replace: ['新 API Key（留空保留）', 'New API key (leave blank to keep)'],
       native: ['引用此提供商的原生凭据', 'Use this provider’s native key'],
@@ -27,6 +29,7 @@ window.__ModuleLoader__.load({
       failure: ['无法读取或确认更改，请刷新核对后再操作。', 'Could not verify the result. Refresh before proceeding.'], refresh: ['刷新', 'Refresh'],
       wrong: ['当前提供商或模型与分组不匹配。', 'Current provider or model does not match this group.'],
       loading: ['加载中…', 'Loading…'], bound: ['当前提供商', 'Current provider'], change: ['更改绑定', 'Change binding'],
+      labelFailed: ['默认组保存失败，请重新选择或退出分组。', 'Could not save the default group. Select a group or exit groups.'],
     }
     const css = `
 .rg-surface,.rg-trigger{font:inherit;font-size:13px;color:var(--dsw-alias-label-primary);line-height:1.5;overflow-wrap:anywhere}
@@ -61,6 +64,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.locale.register(ns, { zh: dict(0), en: dict(1) }))
         const t = ctx.locale.bind(ns)
         const listeners = new Set()
+        const captions = new Set()
         function Chat({ sessionId, directory, openPane, dismiss, locked }) {
           const state = useSyncExternalStore(fn => directory.subscribe(fn), () => directory.getSnapshot())
           return h(Panel, { key: sessionId, sessionId, openPane, dismiss, locked, current: state.current, selecting: state.status === 'selecting' })
@@ -102,6 +106,7 @@ window.__ModuleLoader__.load({
               const result = res.value
               if (result.error) { setError(result.error); return }
               setData(result)
+              if (sessionId) for (const receive of captions) receive(sessionId,result)
               success?.(result)
               if (!['get', 'sync'].includes(op)) for (const fn of listeners) fn()
             } catch { if (!controller.signal.aborted) setError(t('failure')) }
@@ -115,7 +120,7 @@ window.__ModuleLoader__.load({
           const available = group => data.models.filter(m => group.models.includes(m.id))
           const matches = group => current?.provider === data.provider && available(group).some(m => m.id === current.model)
           const warning = data?.warning || (data?.active && (!active || !matches(active)))
-          const caption = error ? t('deleted') : active ? display(active) : data?.active ? t('deleted') : data ? t('off') : t('loading')
+          const caption = data?.initFailed ? t('labelFailed') : error ? t('deleted') : active ? display(active) : data?.active ? t('deleted') : data ? t('off') : t('loading')
           const lock = locked || data?.busy || selecting
           function select(id, model) {
             run('select', { id, ...(model ? { model } : {}) }, () => dismiss())
@@ -146,7 +151,7 @@ window.__ModuleLoader__.load({
                 h('strong', null, g.id === data.defaultId ? '★ ' : '', display(g)), g.note && tip(g.note),
                 available(g).length ? tip(available(g).map(modelLabel).join(' / ')) : alert(t('empty')),
                 row(btn(t('edit'), () => edit(g)), btn(t('sync'), () => run('sync', { id: g.id, ...endpoint(bound) }, result => edit(g, result.preview))),
-                  btn(t(g.id === data.defaultId ? 'unstar' : 'star'), () => run('default', { id: g.id === data.defaultId ? null : g.id })),
+                  btn(t(g.id === data.defaultId ? 'unstar' : 'star'), () => run('default', { id: g.id === data.defaultId ? null : g.id }), { disabled: g.id !== data.defaultId && !available(g).length }),
                   btn(t('del'), () => { go('delete'); setTarget(g) }, { className: 'rg-danger' })))))
           }
           function editor() {
@@ -186,7 +191,8 @@ window.__ModuleLoader__.load({
               groups.map(g => btn(`${g.id === data.active ? '✓ ' : ''}${display(g)}${g.id === data.defaultId ? ' ★' : ''}`, () => choose(g),
                 { key: g.id, 'aria-pressed': g.id === data.active, disabled: lock || !bound, title: available(g).map(modelLabel).join(', ') || t('empty') })),
               active && tip(`${t('models')}: ${available(active).map(modelLabel).join(' / ') || t('empty')}`),
-              data.active && btn(t('exit'), () => select(null), { disabled: lock }),
+              data.initFailed && alert(t('labelFailed')),
+              (data.active || data.initFailed) && btn(t('exit'), () => select(null), { disabled: lock }),
               btn(t('manage'), () => go('manage')), primary(t('add'), () => bound ? edit() : go('manage')))
           }
           if (openPane) return h(React.Fragment, null, h('style', null, css),
@@ -208,6 +214,55 @@ window.__ModuleLoader__.load({
         register('settings.section', 15, () => h(Panel))
         const inject = sessionId => ({ directory: ctx.modelDirectories.directoryFor(sessionId).store })
         register('conversation.input.model.options', -10, Chat, { inject })
+        function GroupName({sessionId,provider,model}) {
+          const [group,setGroup] = useState(null)
+          useEffect(() => {
+            let request, retry
+            function receive(sid,value) {
+              if (sid !== sessionId) return
+              clearTimeout(retry)
+              request?.abort()
+              const active = value.groups.find(item => item.id === value.active)
+              setGroup({provider:value.provider,active:!!value.active,initFailed:value.initFailed,name:active?.name,rate:active?.rate,models:active?.models})
+            }
+            async function refresh(retried = false) {
+              clearTimeout(retry)
+              request?.abort()
+              request = new AbortController()
+              const {signal} = request
+              try {
+                const res = await ctx.connection.rpc.call('/api','relayGroups/run',{args:{input:{op:'get',sessionId}}},signal)
+                if (signal.aborted) return
+                if (!res.ok || !res.value || res.value.error) throw new Error()
+                receive(sessionId,res.value)
+              } catch {
+                if (signal.aborted) return
+                if (retried !== true) retry = setTimeout(() => refresh(true),1000)
+                else setGroup({error:true})
+              }
+            }
+            refresh()
+            captions.add(receive)
+            listeners.add(refresh)
+            window.addEventListener('focus',refresh)
+            return () => { clearTimeout(retry); request.abort(); captions.delete(receive); listeners.delete(refresh); window.removeEventListener('focus',refresh) }
+          }, [sessionId])
+          if (!group?.error && !group?.active && !group?.initFailed) return null
+          const inactive = group.provider && group.provider !== provider.id
+          const warning = group.error ? t('failure') : group.initFailed ? t('labelFailed') : !group.name ? t('deleted') : inactive || !group.models.includes(model.id) ? t('wrong') : ''
+          const displayName = group.name && display(group)
+          const text = group.initFailed ? t('labelFailed') : group.error ? t('unreadable') : !displayName ? t('deleted') : inactive ? `${t('inactive')}: ${displayName}` : displayName
+          return h('span',{title:warning ? `${text} · ${warning}` : text,style:{maxWidth:'min(9em,25vw)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:warning ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-secondary)'}},` · ${warning ? '⚠ ' : ''}${text}`)
+        }
+        function ModelLabel({sessionId,provider,model,placement}) {
+          const trigger = placement === 'trigger'
+          const badge = model.badge && h('small',{style:{flexShrink:0,color:'var(--dsw-alias-label-secondary)'}},ctx.locale.resolveText(model.badge.text))
+          return h('span',{style:{display:'inline-flex',alignItems:'baseline',gap:'0.25em',minWidth:0,maxWidth:'100%'}},
+            trigger && badge, h('span',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},model.name || model.id),
+            trigger ? h(GroupName,{key:sessionId,sessionId,provider,model}) : badge)
+        }
+        const label = 'conversation.input.model.label'
+        ctx.slots.inject(label, () => ctx.slots.register({name:label,locale:ns},ModelLabel))
         const pane = 'conversation.input.model.pane'
         ctx.slots.inject(pane, () => ctx.slots.register({ name: pane, key: 'relay-groups', locale: ns, inject }, Chat))
       },

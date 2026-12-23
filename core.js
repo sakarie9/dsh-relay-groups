@@ -30,6 +30,10 @@ export function providers(ctx) {
 export function createRelay(ctx) {
   const vault = ctx.credentials
   const local = new AsyncLocalStorage()
+  const started = Date.now()
+  const announced = new Set()
+  const initializing = new Map()
+  const failed = new Set()
   let state, queue = Promise.resolve()
   const ready = vault.readRecord(metadata).then(record => {
     state = record === undefined ? {groups:[],sessions:[],binding:null,defaultId:null} : record.payload
@@ -53,6 +57,18 @@ export function createRelay(ctx) {
   const catalog = async id => (await ctx.llm.listModels(id)).map(({id,name}) => ({id,name}))
   const agent = sid => sid && ctx.agents.get(sid)
   const busy = sid => agent(sid)?.status === 'running'
+  // Store attachment also announces restored sessions. Only fresh root chats
+  // snapshot the default; never infer a group from a missing session record.
+  function created({id:sid,header,firstLiveSeq}) {
+    if (firstLiveSeq !== 0 || header.createdAt < started || header.parentSession || header.origin || header.isSeeded || announced.has(sid)) return
+    announced.add(sid)
+    queue = queue.then(async () => {
+      await ready
+      if (!state?.defaultId || selected(state,sid) || failed.has(sid)) return
+      await persist({...state,sessions:[...state.sessions,{sid,id:state.defaultId}]})
+    }).catch(() => { failed.add(sid) }).finally(() => initializing.delete(sid))
+    initializing.set(sid,queue)
+  }
   async function execute(x) {
     await ready
     check(state,'无法读取分组索引')
@@ -84,6 +100,7 @@ export function createRelay(ctx) {
       }
     } else if (op === 'default') {
       check(group || id === null,'分组不存在')
+      if (group) check((await catalog(route().id)).some(m => group.models.includes(m.id)),'默认组至少需要一个可用模型')
       next.defaultId = id
     } else if (op === 'save' || op === 'delete') {
       check(!id || group,'分组已删除')
@@ -101,6 +118,7 @@ export function createRelay(ctx) {
         check(!rate || /^\d+(\.\d+)?$/.test(rate),'倍率应为非负数')
         const models = [...new Set(x.models ?? group?.models ?? [])]
         check(models.every(m => typeof m === 'string' && m.length),'模型 ID 无效')
+        if (group && id === next.defaultId) check((await catalog(p.id)).some(m => models.includes(m.id)),'请保留至少一个可用模型，或先取消默认')
         const native = x.native ?? group?.native ?? false
         let ref = group?.ref
         if (native) {
@@ -135,6 +153,7 @@ export function createRelay(ctx) {
           throw new Notice('会话已开始，请稍后重试')
         }
         change?.()
+        if (op === 'select') failed.delete(sid)
       } catch (e) {
         if (state === next) await persist(before)
         if (newRef) await vault.deleteRecord(newRef)
@@ -146,7 +165,7 @@ export function createRelay(ctx) {
     const valid = list.some(p => same(p,state.binding))
     return {providers:list.map(({ref,ns,...rest}) => rest),provider,models:valid ? await catalog(provider) : [],
       groups:state.groups.map(({ref,...rest}) => rest),active:selected(state,sid),defaultId:state.defaultId,busy:busy(sid),...(preview ? {preview} : {}),
-      ...(provider && !valid ? {warning:'端点已变更，请重新绑定'} : {})}
+      initFailed:failed.has(sid),...(provider && !valid ? {warning:'端点已变更，请重新绑定'} : {})}
   }
   function run(x) {
     queue = queue.then(() => execute(x)).catch(e => ({error:safe(e)}))
@@ -167,7 +186,9 @@ export function createRelay(ctx) {
     return (async function* () {
       await ready
       const {sessionId:sid,provider,model} = options
+      if (initializing.has(sid)) await initializing.get(sid)
       check(state,'无法读取分组索引')
+      check(provider !== state.binding?.id || !failed.has(sid),'默认分组保存失败，请重新选择或退出分组')
       const id = selected(state,sid)
       if (!id || state.binding?.id !== provider) return yield* source
       let r
@@ -191,5 +212,5 @@ export function createRelay(ctx) {
       } finally { await local.run(r,() => iter.return?.()) }
     })()
   }
-  return {run,headers,stream}
+  return {run,headers,stream,created}
 }

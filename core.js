@@ -110,7 +110,8 @@ export function createRelay(ctx) {
         } else if (x.key?.trim()) {
           const key = x.key.trim()
           check(/^[!-~]+$/.test(key),'Key 格式不正确')
-          ref = newRef = `relay-groups/${randomUUID()}`
+          // DSH validates record IDs on reload; a UUID can start with a digit.
+          ref = newRef = `relay-groups/key-${randomUUID()}`
           await vault.modifyRecord(ref,async () => ({kind:'api-key',key}))
         } else check(group && !group.native,'请填写专属 Key')
         if (group && !group.native && ref !== group.ref) remove = group.ref

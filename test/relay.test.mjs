@@ -32,6 +32,10 @@ test('共享模型、交错请求、重启恢复、同步与失败关闭',async 
   await run('bind')
   for (const name of ['普通-A','特惠-B','C','empty']) await run('save',{name,key:`fake-${name.at(-1)}`,rate:'0.03',models:name==='C'?['other']:name==='empty'?[]:['astra']})
   const [A,B,C,D]=(await run('get')).groups
+  for (const {ref} of records.get('relay-groups/index-v1').payload.groups) {
+    assert.match(ref,/^relay-groups\/key-[a-z0-9-]+$/)
+    assert.equal(records.get(ref)?.kind,'api-key')
+  }
   await run('select',{id:A.id,model:'astra'})
   assert.deepEqual(await request(),['Bearer fake-A',1024])
   size=4096

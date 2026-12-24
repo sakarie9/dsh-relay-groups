@@ -16,7 +16,8 @@ window.__ModuleLoader__.load({
       models: ['组内可用模型', 'Available models'], sync: ['同步模型', 'Sync models'], save: ['保存', 'Save'],
       del: ['删除', 'Delete'], remove: ['仅删除本地分组，不撤销站点 Key。使用该组的会话将无法继续使用它。', 'Remove this local group? The relay key is not revoked. Sessions using the group will lose access to it.'],
       star: ['设为默认', 'Make default'], unstar: ['取消默认', 'Clear default'],
-      hint: ['新对话自动使用默认组，仅对绑定提供商生效，不切换模型。已有对话不变。倍率仅供参考，实际计费由中转站决定。', 'New chats use the default group only on the bound provider. Models and existing chats stay unchanged. Rates are estimates.'],
+      hint: ['在对话中选择默认组，或将当前组设为默认，会同时保存新对话的默认模型。临时切组不影响默认模型。倍率仅供参考。', 'Selecting the default group or making the active group default in chat also saves the model for new chats. Temporary groups do not change the default model. Rates are estimates.'],
+      defaultSaveFailed: ['分组已更新，但新对话的默认模型保存失败。请重新选择默认组。', 'Group updated, but the default model could not be saved. Select the default group again.'],
       inactive: ['未启用', 'Inactive'],
       unreadable: ['分组读取失败', 'Group lookup failed'],
       name: ['分组名称', 'Group name'], rate: ['倍率（可选）', 'Rate (optional)'], note: ['备注（可选）', 'Note (optional)'],
@@ -107,7 +108,8 @@ window.__ModuleLoader__.load({
               if (result.error) { setError(result.error); return }
               setData(result)
               if (sessionId) for (const receive of captions) receive(sessionId,result)
-              success?.(result)
+              if (result.defaultSaveFailed) setError(t('defaultSaveFailed'))
+              else success?.(result)
               if (!['get', 'sync'].includes(op)) for (const fn of listeners) fn()
             } catch { if (!controller.signal.aborted) setError(t('failure')) }
             finally { if (request.current === controller) { request.current = null; setPending(false) } }

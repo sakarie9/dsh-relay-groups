@@ -11,7 +11,7 @@ const { TypertRemoteService,Remote } = await import(pathToFileURL(host.resolve('
 // Preserve the public run(input) signature for Gateway source discovery.
 const init = []
 export default class RelayGroups extends TypertRemoteService {
-  static inject = ['credentials','settings','agents','llm']
+  static inject = ['credentials','settings','agents','llm','agentDefaultModel']
   constructor(ctx) {
     super(ctx,'relayGroups')
     for (const fn of init) fn.call(this)

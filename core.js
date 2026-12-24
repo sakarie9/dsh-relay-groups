@@ -77,7 +77,7 @@ export function createRelay(ctx) {
     const group = next.groups.find(g => g.id === id)
     const list = providers(ctx)
     if (op === 'save' || op === 'sync') check(same({id:x.provider,api:x.api,baseURL:x.baseURL},state.binding),'绑定已更改，请刷新后重试')
-    let preview,remove,newRef,change
+    let preview,remove,newRef,change,defaultModel,defaultSaveFailed
     if (op === 'bind') {
       const p = list.find(p => p.id === x.provider && p.baseURL === x.baseURL && p.api === x.api)
       check(p,'地址或协议不匹配')
@@ -95,12 +95,20 @@ export function createRelay(ctx) {
         next.sessions.push({sid,id})
         change = () => {
           const current = a.model.current()
-          if (current?.provider !== p.id || current.model !== x.model) a.model.select({provider:p.id,model:x.model})
+          const keep = current?.provider === p.id && current.model === x.model
+          const selection = keep ? current : {provider:p.id,model:x.model}
+          if (!keep) a.model.select(selection)
+          if (id === next.defaultId) defaultModel = selection
         }
       }
     } else if (op === 'default') {
       check(group || id === null,'分组不存在')
-      if (group) check((await catalog(route().id)).some(m => group.models.includes(m.id)),'默认组至少需要一个可用模型')
+      if (group) {
+        const provider = route().id, models = await catalog(provider)
+        check(models.some(m => group.models.includes(m.id)),'默认组至少需要一个可用模型')
+        const current = sid && agent(sid)?.model.current()
+        if (selected(state,sid) === id && current?.provider === provider && allowed(group,models,current.model)) defaultModel = current
+      }
       next.defaultId = id
     } else if (op === 'save' || op === 'delete') {
       check(!id || group,'分组已删除')
@@ -159,13 +167,18 @@ export function createRelay(ctx) {
         if (newRef) await vault.deleteRecord(newRef)
         throw e
       }
+      // Like DSH's model picker, keep the session selection if the profile write fails.
+      if (defaultModel) {
+        try { await ctx.agentDefaultModel.saveSelection(defaultModel) }
+        catch { defaultSaveFailed = true }
+      }
       if (remove?.startsWith('relay-groups/') && remove !== metadata && !next.groups.some(g => g.ref === remove)) await vault.deleteRecord(remove)
     }
     const provider = state.binding?.id ?? ''
     const valid = list.some(p => same(p,state.binding))
     return {providers:list.map(({ref,ns,...rest}) => rest),provider,models:valid ? await catalog(provider) : [],
       groups:state.groups.map(({ref,...rest}) => rest),active:selected(state,sid),defaultId:state.defaultId,busy:busy(sid),...(preview ? {preview} : {}),
-      initFailed:failed.has(sid),...(provider && !valid ? {warning:'端点已变更，请重新绑定'} : {})}
+      initFailed:failed.has(sid),...(defaultSaveFailed ? {defaultSaveFailed} : {}),...(provider && !valid ? {warning:'端点已变更，请重新绑定'} : {})}
   }
   function run(x) {
     queue = queue.then(() => execute(x)).catch(e => ({error:safe(e)}))

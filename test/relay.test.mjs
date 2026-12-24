@@ -32,6 +32,8 @@ test('共享模型、交错请求、重启恢复、同步与失败关闭',async 
   await run('bind')
   for (const name of ['普通-A','特惠-B','C','empty']) await run('save',{name,key:`fake-${name.at(-1)}`,rate:'0.03',models:name==='C'?['other']:name==='empty'?[]:['astra']})
   const [A,B,C,D]=(await run('get')).groups
+  let defaults = {provider:'local',model:'other',reasoningEffort:'low'}
+  ctx.agentDefaultModel = {saveSelection:async value => { defaults = structuredClone(value) }}
   const fresh = (id,header={},firstLiveSeq=0) => r.created({id,firstLiveSeq,header:{createdAt:Date.now(),...header}})
   fresh('no-default')
   await run('default',{id:A.id})
@@ -39,6 +41,25 @@ test('共享模型、交错请求、重启恢复、同步与失败关闭',async 
   assert.equal((await request('fresh'))[0],'Bearer fake-A')
   const menu = await run('get',{sessionId:'fresh'})
   assert.equal(menu.groups.find(g => g.id === menu.active)?.name,A.name)
+  const choose = (g,model) => run('select',{sessionId:'current',id:g.id,model})
+  await choose(A,'astra')
+  assert.deepEqual(defaults,{provider:'local',model:'astra',reasoningEffort:'high'})
+  await choose(C,'other')
+  assert.equal(defaults.model,'astra')
+  await run('default',{sessionId:'current',id:C.id})
+  assert.deepEqual(defaults,{provider:'local',model:'other'})
+  await run('default',{id:A.id})
+  await choose(A,'astra')
+  assert.deepEqual(defaults,{provider:'local',model:'astra'})
+  fresh('next')
+  assert.equal((await request('next',defaults.provider,defaults.model))[0],'Bearer fake-A')
+  const save = ctx.agentDefaultModel.saveSelection
+  ctx.agentDefaultModel.saveSelection = async () => { throw Error('read only') }
+  const partial = await choose(A,'astra')
+  assert.equal(partial.defaultSaveFailed,true)
+  assert.equal(partial.active,A.id)
+  ctx.agentDefaultModel.saveSelection = save
+  choice = {...defaults,reasoningEffort:'high'}
   assert.ok((await r.run({op:'default',id:D.id})).error)
   assert.ok((await r.run({...route,op:'save',id:A.id,name:A.name,models:[]})).error)
   const modify = ctx.credentials.modifyRecord
